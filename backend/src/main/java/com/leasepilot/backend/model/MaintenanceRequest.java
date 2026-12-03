@@ -103,7 +103,8 @@ public class MaintenanceRequest {
     // The repair date the landlord set when scheduling
     private LocalDate scheduledFor;
 
-    // When the tenant confirmed it's really fixed (null until then)
+    // When the job was closed after being fixed: the tenant confirmed it, or LeasePilot closed it
+    // automatically because the tenant didn't reply in time (null until then)
     private Instant tenantConfirmedAt;
 
     @Column(nullable = false)

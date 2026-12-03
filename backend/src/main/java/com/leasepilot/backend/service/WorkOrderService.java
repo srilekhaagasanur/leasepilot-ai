@@ -1,5 +1,6 @@
 package com.leasepilot.backend.service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumSet;
@@ -7,8 +8,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -28,10 +32,14 @@ import com.leasepilot.backend.repository.WorkOrderUpdateRepository;
 // After a draft is approved, the request becomes a work order:
 //   Approved -> Scheduled (with a date) -> In progress -> Fixed
 // The landlord can jump ahead (e.g. straight to Fixed) or cancel with a reason.
-// Once it's Fixed, the tenant confirms it or reopens it ("still not fixed").
-// Every change is saved as a timeline entry, and the tenant is emailed about the landlord's updates.
+// Once it's Fixed, the tenant confirms it or reopens it ("still not fixed"). If the tenant doesn't answer
+// within a few days (app.work-orders.auto-close-days), LeasePilot closes the job automatically.
+// Every change is saved as a timeline entry. The tenant is emailed about the landlord's updates,
+// and the landlord is emailed when a tenant reopens a job.
 @Service
 public class WorkOrderService {
+
+    private static final Logger log = LoggerFactory.getLogger(WorkOrderService.class);
 
     // Work orders the landlord can still move forward
     private static final Set<RequestStatus> ACTIVE = EnumSet.of(
@@ -57,16 +65,19 @@ public class WorkOrderService {
     private final AppUserRepository userRepository;
     private final EmailService emailService;
     private final String frontendUrl;
+    private final int autoCloseDays;
 
     public WorkOrderService(MaintenanceRequestRepository requestRepository, WorkOrderUpdateRepository updateRepository,
                             AgentDraftRepository draftRepository, AppUserRepository userRepository,
-                            EmailService emailService, @Value("${app.frontend-url}") String frontendUrl) {
+                            EmailService emailService, @Value("${app.frontend-url}") String frontendUrl,
+                            @Value("${app.work-orders.auto-close-days}") int autoCloseDays) {
         this.requestRepository = requestRepository;
         this.updateRepository = updateRepository;
         this.draftRepository = draftRepository;
         this.userRepository = userRepository;
         this.emailService = emailService;
         this.frontendUrl = frontendUrl;
+        this.autoCloseDays = autoCloseDays;
     }
 
     // --- Landlord ---
@@ -152,6 +163,37 @@ public class WorkOrderService {
         requestRepository.save(request);
         updateRepository.save(new WorkOrderUpdate(request, RequestStatus.REOPENED, comment.trim(), null,
                 request.getTenant()));
+        emailLandlordAboutReopen(request, comment.trim());
+    }
+
+    // --- Automatic ---
+
+    // Every hour (and a minute after startup): close jobs that were marked fixed more than
+    // autoCloseDays ago and that the tenant never confirmed or reopened
+    @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1H")
+    @Transactional
+    public void autoCloseUnconfirmed() {
+        Instant cutoff = Instant.now().minus(Duration.ofDays(autoCloseDays));
+        for (MaintenanceRequest request : requestRepository
+                .findByStatusAndTenantConfirmedAtIsNullAndResolvedAtBefore(RequestStatus.RESOLVED, cutoff)) {
+            request.setTenantConfirmedAt(Instant.now());
+            requestRepository.save(request);
+            // No author: LeasePilot did this, not a person
+            updateRepository.save(new WorkOrderUpdate(request, RequestStatus.RESOLVED,
+                    "Closed automatically: no reply from the tenant in " + autoCloseDays + " days", null, null));
+            log.info("Request {}: closed automatically (tenant didn't confirm in {} days)", request.getId(), autoCloseDays);
+
+            AppUser tenant = request.getTenant();
+            sendUnlessDemo(tenant, "Your maintenance request was closed", """
+                    Hi %s,
+
+                    Your landlord marked "%s" (Unit %s) as fixed %d days ago, and we didn't hear back from you,
+                    so we've closed the request. If the problem comes back, please send a new request in LeasePilot.
+
+                    %s
+                    """.formatted(tenant.getFullName(), summaryOf(request), request.getUnit().getUnitNumber(),
+                    autoCloseDays, frontendUrl));
+        }
     }
 
     public List<WorkOrderUpdateResponse> timeline(Long requestId) {
@@ -175,10 +217,6 @@ public class WorkOrderService {
 
     private void emailTenant(MaintenanceRequest request, RequestStatus status, String note) {
         AppUser tenant = request.getTenant();
-        // Demo tenants have made-up addresses; only print their emails, never really send them
-        if (tenant.isDemo() && emailService.sendsRealEmail()) {
-            return;
-        }
         StringBuilder text = new StringBuilder("Hi %s,%n%nThere's an update on your maintenance request \"%s\" (Unit %s):%n%n"
                 .formatted(tenant.getFullName(), summaryOf(request), request.getUnit().getUnitNumber()));
         text.append("Status: ").append(LABELS.get(status)).append('\n');
@@ -192,7 +230,31 @@ public class WorkOrderService {
             text.append("\nPlease open LeasePilot to confirm it's fixed, or tell us if it isn't.\n");
         }
         text.append("\n").append(frontendUrl).append('\n');
-        emailService.send(tenant.getEmail(), "Update on your maintenance request: " + LABELS.get(status), text.toString());
+        sendUnlessDemo(tenant, "Update on your maintenance request: " + LABELS.get(status), text.toString());
+    }
+
+    private void emailLandlordAboutReopen(MaintenanceRequest request, String comment) {
+        AppUser landlord = request.getUnit().getProperty().getManager();
+        sendUnlessDemo(landlord, "Tenant says a repair isn't fixed: " + summaryOf(request), """
+                Hi %s,
+
+                %s (Unit %s, %s) says "%s" is still not fixed:
+
+                "%s"
+
+                The job is back at the top of your Work orders. Open LeasePilot to schedule a follow-up:
+                %s
+                """.formatted(landlord.getFullName(), request.getTenant().getFullName(),
+                request.getUnit().getUnitNumber(), request.getUnit().getProperty().getName(),
+                summaryOf(request), comment, frontendUrl));
+    }
+
+    // Demo accounts have made-up addresses: only print their emails, never really send them
+    private void sendUnlessDemo(AppUser to, String subject, String text) {
+        if (to.isDemo() && emailService.sendsRealEmail()) {
+            return;
+        }
+        emailService.send(to.getEmail(), subject, text);
     }
 
     private WorkOrderResponse toResponse(MaintenanceRequest r) {

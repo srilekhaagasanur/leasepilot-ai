@@ -1,5 +1,6 @@
 package com.leasepilot.backend.repository;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -34,4 +35,9 @@ public interface MaintenanceRequestRepository extends JpaRepository<MaintenanceR
     @EntityGraph(attributePaths = {"unit", "unit.property", "tenant"})
     List<MaintenanceRequest> findByUnitPropertyManagerIdAndStatusInOrderByCreatedAtDesc(Long managerId,
                                                                                          Collection<RequestStatus> statuses);
+
+    // Jobs marked fixed before the cutoff that the tenant never confirmed or reopened
+    @EntityGraph(attributePaths = {"unit", "unit.property", "tenant"})
+    List<MaintenanceRequest> findByStatusAndTenantConfirmedAtIsNullAndResolvedAtBefore(RequestStatus status,
+                                                                                       Instant cutoff);
 }

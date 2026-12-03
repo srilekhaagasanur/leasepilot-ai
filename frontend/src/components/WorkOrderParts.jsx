@@ -49,16 +49,19 @@ export function Timeline({ updates }) {
     <ol className="space-y-2 border-l-2 border-slate-200 pl-4">
       {updates.map((u, i) => {
         const confirmed = u.status === 'RESOLVED' && u.authorRole === 'TENANT'
+        // No author role: LeasePilot made this change itself (e.g. auto-closing an unconfirmed job)
+        const automatic = u.authorRole == null
         return (
           <li key={i} className="relative text-sm">
             <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-slate-400" />
             <p>
               <span className="font-medium">{u.authorName}</span>{' '}
-              {confirmed ? 'confirmed it’s fixed' : UPDATE_TEXT[u.status]?.toLowerCase()}
+              {automatic ? 'closed it automatically' : confirmed ? 'confirmed it’s fixed' : UPDATE_TEXT[u.status]?.toLowerCase()}
               {u.scheduledFor && <> for <strong>{formatDate(u.scheduledFor)}</strong></>}
               <span className="text-slate-400"> · {new Date(u.createdAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
             </p>
-            {u.note && !confirmed && <p className="mt-0.5 text-slate-600">“{u.note}”</p>}
+            {u.note && automatic && <p className="mt-0.5 text-slate-500">{u.note}</p>}
+            {u.note && !confirmed && !automatic && <p className="mt-0.5 text-slate-600">“{u.note}”</p>}
           </li>
         )
       })}
