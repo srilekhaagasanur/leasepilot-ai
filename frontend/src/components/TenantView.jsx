@@ -197,6 +197,8 @@ function ConfirmFix({ request: r, onChanged }) {
   return (
     <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm">
       <p className="font-semibold text-emerald-900">Your landlord marked this fixed. Is it?</p>
+      {/* Matches app.work-orders.auto-close-days on the backend */}
+      <p className="mt-0.5 text-xs text-emerald-800">If you don't answer within 7 days, the request is closed automatically.</p>
       {!reopening ? (
         <div className="mt-2 flex flex-wrap gap-2">
           <button onClick={() => send(() => api.confirmFixed(r.id))} disabled={busy}

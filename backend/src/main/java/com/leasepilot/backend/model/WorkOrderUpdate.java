@@ -45,7 +45,8 @@ public class WorkOrderUpdate {
     // Set when the update scheduled the repair
     private LocalDate scheduledFor;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    // Who made the change. Null when LeasePilot did it automatically (see WorkOrderService.autoCloseUnconfirmed).
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")
     private AppUser author;
 
