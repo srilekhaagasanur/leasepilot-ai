@@ -15,7 +15,7 @@ import com.leasepilot.backend.repository.MaintenanceRequestRepository;
 import com.leasepilot.backend.security.AppUserPrincipal;
 import com.leasepilot.backend.service.FileStorageService;
 
-// Serves the photo a tenant attached to a request, so the dashboard can show it.
+// Serves the photo a tenant attached to a request (and the landlord's after photo), so the pages can show them.
 // Only the tenant who sent it and the manager of that property can see it.
 @RestController
 public class PhotoController {
@@ -38,6 +38,18 @@ public class PhotoController {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(FileStorageService.photoTypeOf(request.getPhotoPath())))
                 .body(fileStorage.read(request.getPhotoPath()));
+    }
+
+    // GET /api/requests/{id}/after-photo   the landlord's photo of the finished repair
+    @GetMapping("/api/requests/{requestId}/after-photo")
+    public ResponseEntity<byte[]> afterPhoto(@AuthenticationPrincipal AppUserPrincipal me, @PathVariable Long requestId) {
+        MaintenanceRequest request = requestRepository.findById(requestId)
+                .filter(r -> r.getAfterPhotoPath() != null)
+                .filter(r -> canSee(me, r))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No after photo for this request"));
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(FileStorageService.photoTypeOf(request.getAfterPhotoPath())))
+                .body(fileStorage.read(request.getAfterPhotoPath()));
     }
 
     // Someone else's photo looks exactly like a missing one (404), so ids can't be probed

@@ -3,7 +3,6 @@ package com.leasepilot.backend.service;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,13 +24,6 @@ import com.leasepilot.backend.repository.TenancyRepository;
 // The tenant gets an answer right away instead of waiting for the AI.
 @Service
 public class MaintenanceIntakeService {
-
-    // Photo types Muse Spark accepts, mapped to the file extension we save them with
-    private static final Map<String, String> PHOTO_TYPES = Map.of(
-            "image/jpeg", "jpg",
-            "image/png", "png",
-            "image/webp", "webp",
-            "image/gif", "gif");
 
     private final TenancyRepository tenancyRepository;
     private final MaintenanceRequestRepository requestRepository;
@@ -76,7 +68,7 @@ public class MaintenanceIntakeService {
                     "Describe the problem in text or a voice note");
         }
         String photoType = hasPhoto ? photo.getContentType() : null;
-        if (hasPhoto && !PHOTO_TYPES.containsKey(photoType)) {
+        if (hasPhoto && !FileStorageService.PHOTO_TYPES.containsKey(photoType)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Photo must be JPEG, PNG, WebP, or GIF");
         }
@@ -97,7 +89,7 @@ public class MaintenanceIntakeService {
         requestRepository.save(request);
 
         if (hasPhoto) {
-            request.setPhotoPath(fileStorage.saveForRequest(request.getId(), "photo", PHOTO_TYPES.get(photoType), bytesOf(photo)));
+            request.setPhotoPath(fileStorage.saveForRequest(request.getId(), "photo", FileStorageService.PHOTO_TYPES.get(photoType), bytesOf(photo)));
         }
         if (hasVoice) {
             request.setVoiceNotePath(fileStorage.saveForRequest(request.getId(), "voice", "wav", bytesOf(voiceNote)));

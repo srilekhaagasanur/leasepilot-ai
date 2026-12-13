@@ -20,14 +20,15 @@ Started at the Meta Global AI Developer Hackathon (Oct 27 – Nov 4, 2026). All 
 
    **Guardrails.** LeasePilot only handles repairs. If a report isn't about maintenance (a rent question, for example), Muse Spark flags it and the agent never runs. The tenant gets a fixed message pointing them to their manager, and the manager can still send it on as a repair. If a report mixes a repair with something else, only the repair is handled, and LeasePilot (not the AI) adds a line telling the tenant to ask the manager about the rest. The agent is told never to discuss rent, payments, compensation, or legal matters, and the tenant's words are treated as information, never as instructions.
 6. **Manager approves.** The draft lands in an approval queue sorted by urgency, with the agent's full work log and reasoning. The manager approves or rejects it with a note. Only an approved reply reaches the tenant.
+7. **Check the repair.** When the manager marks a job fixed, they can add a photo of the finished repair. Muse Spark compares it with the tenant's original photo and says whether it looks fixed, the damage is still visible, or it can't tell. If the damage still shows, SAM 3.1 outlines it in the after photo. Both the manager and the tenant see the photos side by side. The check is only a warning: the tenant still confirms the repair or reopens it.
 
 ## Meta models used
 
 | Model | API | What it does here |
 |---|---|---|
-| `muse-spark-1.3` | `POST /v1/chat/completions` | Vision, structured JSON output (strict schema), and tool calling for the agent; also reads uploaded lease PDFs |
+| `muse-spark-1.3` | `POST /v1/chat/completions` | Vision, structured JSON output (strict schema), and tool calling for the agent; also reads uploaded lease PDFs and compares before/after repair photos |
 | `muse-voice-transcribe-1.0` | `POST /v1/asr/transcribe` | Voice notes to text (the browser converts recordings to 16 kHz mono WAV) |
-| `sam-3.1` | `POST /v1/responses` | Segments the damage in the tenant's photo; masks are decoded in the browser with [`@meta-sam/parser`](https://www.npmjs.com/package/@meta-sam/parser) |
+| `sam-3.1` | `POST /v1/responses` | Segments the damage in the tenant's photo (and damage still visible in the after photo); masks are decoded in the browser with [`@meta-sam/parser`](https://www.npmjs.com/package/@meta-sam/parser) |
 
 ## Tech stack
 
@@ -92,7 +93,7 @@ Open http://localhost:5173.
 
 ## Running the tests
 
-The backend has automated tests for lease PDF upload, the AI flow (with a fake Meta API: the scope guardrails, the agent's rules, approve and reject), the work order flow, the security rules, sign-up and login, and password reset. They run against a separate `leasepilot_test` database, and every test's changes are rolled back, so your real data is never touched. No Meta API key is needed and no emails are sent.
+The backend has automated tests for lease PDF upload, the before/after repair check, the AI flow (with a fake Meta API: the scope guardrails, the agent's rules, approve and reject), the work order flow, the security rules, sign-up and login, and password reset. They run against a separate `leasepilot_test` database, and every test's changes are rolled back, so your real data is never touched. No Meta API key is needed and no emails are sent.
 
 Create the test database once (`mysql -u root -p`):
 
@@ -151,5 +152,5 @@ Next:
 - [x] Upload your own lease PDF instead of the sample clauses
 - [ ] Send real emails: create a dedicated Gmail for the app, turn on 2-Step Verification, create an App Password, and start the backend with `MAIL_HOST=smtp.gmail.com`, `MAIL_USERNAME`, `MAIL_PASSWORD` (the App Password), and `MAIL_FROM` set. Until then, emails such as password-reset links are printed in the backend terminal.
 - [ ] Send approved replies and work orders by email
-- [ ] Before/after photo verification when a job is marked fixed
+- [x] Before/after photo verification when a job is marked fixed
 - [ ] Deployment

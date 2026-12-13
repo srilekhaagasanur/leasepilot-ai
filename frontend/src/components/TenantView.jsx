@@ -4,6 +4,7 @@ import { CategoryTag, StatusBadge, UrgencyBadge } from './Badges'
 import VoiceRecorder from './VoiceRecorder'
 import { formatDate, WORK_ORDER_STATUSES } from '../workOrders'
 import { ProgressSteps, Timeline } from './WorkOrderParts'
+import { BeforeAfter } from './BeforeAfter'
 
 export default function TenantView({ user }) {
   const [requests, setRequests] = useState([])
@@ -171,6 +172,10 @@ function RequestItem({ request: r, onChanged }) {
           )}
           <Timeline updates={r.updates} />
         </div>
+      )}
+      {r.afterPhoto && (
+        <BeforeAfter requestId={r.id} hasBeforePhoto={r.hasPhoto} damagePhrase={r.damagePhrase}
+          damageSegmentation={r.damageSegmentation} check={r.afterPhoto} onRefresh={onChanged} />
       )}
       {r.status === 'RESOLVED' && !r.tenantConfirmedAt && <ConfirmFix request={r} onChanged={onChanged} />}
       {r.replyFromManagement && (

@@ -36,7 +36,9 @@ public record MaintenanceRequestResponse(
         // Work order progress after approval
         LocalDate scheduledFor,
         Instant tenantConfirmedAt,
-        List<WorkOrderUpdateResponse> updates) {
+        List<WorkOrderUpdateResponse> updates,
+        // The landlord's after photo and the AI's before/after check (null if none)
+        AfterPhotoCheck afterPhoto) {
 
     public static MaintenanceRequestResponse from(MaintenanceRequest r, String replyFromManagement,
                                                  List<WorkOrderUpdateResponse> updates) {
@@ -61,6 +63,7 @@ public record MaintenanceRequestResponse(
                 replyFromManagement,
                 r.getScheduledFor(),
                 r.getTenantConfirmedAt(),
-                updates);
+                updates,
+                AfterPhotoCheck.of(r));
     }
 }

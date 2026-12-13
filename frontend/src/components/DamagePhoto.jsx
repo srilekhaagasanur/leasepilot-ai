@@ -3,7 +3,7 @@ import { decodeMaskToSVGPath, parseImageStream, recordsOfKind } from '@meta-sam/
 
 // Shows the tenant's photo with the damage SAM 3.1 found outlined on top.
 // `segmentation` is SAM's raw answer text, stored by the backend as-is.
-export default function DamagePhoto({ src, segmentation, phrase }) {
+export default function DamagePhoto({ src, segmentation, phrase, alt = "Tenant's photo" }) {
   const [shapes, setShapes] = useState(null)
   const [showHighlight, setShowHighlight] = useState(true)
 
@@ -21,7 +21,7 @@ export default function DamagePhoto({ src, segmentation, phrase }) {
   return (
     <div className="mt-3">
       <div className="relative inline-block">
-        <img src={src} alt="Tenant's photo" className="block max-h-72 rounded-lg border border-slate-200" />
+        <img src={src} alt={alt} className="block max-h-72 rounded-lg border border-slate-200" />
         {shapes && showHighlight && (
           <svg viewBox={`0 0 ${shapes.width} ${shapes.height}`} preserveAspectRatio="none"
             className="pointer-events-none absolute inset-0 h-full w-full">

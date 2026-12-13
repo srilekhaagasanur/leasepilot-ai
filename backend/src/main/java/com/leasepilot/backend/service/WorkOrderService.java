@@ -1,5 +1,7 @@
 package com.leasepilot.backend.service;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -15,12 +17,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.leasepilot.backend.dto.AfterPhotoCheck;
 import com.leasepilot.backend.dto.WorkOrderResponse;
 import com.leasepilot.backend.dto.WorkOrderUpdateResponse;
 import com.leasepilot.backend.model.AgentDraft;
 import com.leasepilot.backend.model.AppUser;
+import com.leasepilot.backend.model.FixCheck;
 import com.leasepilot.backend.model.MaintenanceRequest;
 import com.leasepilot.backend.model.RequestStatus;
 import com.leasepilot.backend.model.WorkOrderUpdate;
@@ -64,18 +69,23 @@ public class WorkOrderService {
     private final AgentDraftRepository draftRepository;
     private final AppUserRepository userRepository;
     private final EmailService emailService;
+    private final FileStorageService fileStorage;
+    private final FixCheckProcessor fixCheckProcessor;
     private final String frontendUrl;
     private final int autoCloseDays;
 
     public WorkOrderService(MaintenanceRequestRepository requestRepository, WorkOrderUpdateRepository updateRepository,
                             AgentDraftRepository draftRepository, AppUserRepository userRepository,
-                            EmailService emailService, @Value("${app.frontend-url}") String frontendUrl,
+                            EmailService emailService, FileStorageService fileStorage,
+                            FixCheckProcessor fixCheckProcessor, @Value("${app.frontend-url}") String frontendUrl,
                             @Value("${app.work-orders.auto-close-days}") int autoCloseDays) {
         this.requestRepository = requestRepository;
         this.updateRepository = updateRepository;
         this.draftRepository = draftRepository;
         this.userRepository = userRepository;
         this.emailService = emailService;
+        this.fileStorage = fileStorage;
+        this.fixCheckProcessor = fixCheckProcessor;
         this.frontendUrl = frontendUrl;
         this.autoCloseDays = autoCloseDays;
     }
@@ -125,6 +135,8 @@ public class WorkOrderService {
             case RESOLVED -> {
                 request.setResolvedAt(Instant.now());
                 request.setTenantConfirmedAt(null);
+                // A new "fixed" round: an older after photo no longer applies
+                request.startFixCheck(null);
             }
             case CANCELLED -> {
                 if (cleanNote == null) {
@@ -138,6 +150,38 @@ public class WorkOrderService {
         updateRepository.save(new WorkOrderUpdate(request, newStatus, cleanNote,
                 newStatus == RequestStatus.SCHEDULED ? scheduledFor : null, userRepository.getReferenceById(managerId)));
         emailTenant(request, newStatus, cleanNote);
+        return toResponse(request);
+    }
+
+    // Before/after check: the landlord adds an "after" photo to a job they marked fixed.
+    // Muse Spark then compares it with the tenant's photo in the background (FixCheckProcessor).
+    // Not @Transactional on purpose: the photo must be saved before the background check reads it.
+    public WorkOrderResponse addAfterPhoto(Long managerId, Long requestId, MultipartFile photo) {
+        MaintenanceRequest request = requestRepository.findWithDetailsById(requestId)
+                .filter(r -> r.getUnit().getProperty().getManager().getId().equals(managerId))
+                .filter(r -> ALL.contains(r.getStatus()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Work order not found"));
+        if (request.getStatus() != RequestStatus.RESOLVED || request.getTenantConfirmedAt() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Add an after photo once the job is marked fixed (and before it's closed)");
+        }
+        if (photo == null || photo.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a photo of the finished repair");
+        }
+        String extension = FileStorageService.PHOTO_TYPES.get(photo.getContentType());
+        if (extension == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Photo must be JPEG, PNG, WebP, or GIF");
+        }
+        if (request.getFixCheck() == FixCheck.PROCESSING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The AI is still checking the last photo");
+        }
+        try {
+            request.startFixCheck(fileStorage.saveForRequest(request.getId(), "after", extension, photo.getBytes()));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not read upload", e);
+        }
+        requestRepository.save(request);
+        fixCheckProcessor.checkInBackground(request.getId());
         return toResponse(request);
     }
 
@@ -160,6 +204,7 @@ public class WorkOrderService {
         }
         request.setStatus(RequestStatus.REOPENED);
         request.setResolvedAt(null);
+        // The after photo stays, so the landlord can see what the tenant disputes
         requestRepository.save(request);
         updateRepository.save(new WorkOrderUpdate(request, RequestStatus.REOPENED, comment.trim(), null,
                 request.getTenant()));
@@ -264,7 +309,8 @@ public class WorkOrderService {
                 draft != null && draft.getVendor() != null ? draft.getVendor().getName() : null,
                 draft != null && draft.getVendor() != null ? draft.getVendor().getPhone() : null,
                 draft != null ? draft.getWorkOrderText() : null,
-                r.getStatus(), r.getScheduledFor(), r.getTenantConfirmedAt(), r.getCreatedAt(), timeline(r.getId()));
+                r.getStatus(), r.getScheduledFor(), r.getTenantConfirmedAt(), r.getCreatedAt(), timeline(r.getId()),
+                r.getDamagePhrase(), r.getDamageSegmentation(), AfterPhotoCheck.of(r));
     }
 
     private static String summaryOf(MaintenanceRequest r) {
