@@ -36,6 +36,19 @@ public class FileStorageService {
         return uploadRoot.relativize(folder.resolve(fileName)).toString();
     }
 
+    // Saves an owner's lease PDF under uploads/leases/{inviteId}/ and returns the path relative to uploads/
+    public String saveLease(Long inviteId, byte[] bytes) {
+        Path folder = uploadRoot.resolve("leases").resolve(inviteId.toString());
+        Path file = folder.resolve("lease-" + UUID.randomUUID() + ".pdf");
+        try {
+            Files.createDirectories(folder);
+            Files.write(file, bytes);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not save upload", e);
+        }
+        return uploadRoot.relativize(file).toString();
+    }
+
     public byte[] read(String relativePath) {
         Path file = uploadRoot.resolve(relativePath).normalize();
         if (!file.startsWith(uploadRoot)) {
@@ -58,7 +71,15 @@ public class FileStorageService {
 
     // Deletes one request's photo and voice note (used by the demo reset)
     public void deleteRequestFiles(Long requestId) {
-        Path folder = uploadRoot.resolve("requests").resolve(requestId.toString());
+        deleteFolder(uploadRoot.resolve("requests").resolve(requestId.toString()));
+    }
+
+    // Deletes the lease PDFs uploaded for one tenant invite (used by the demo reset)
+    public void deleteLeaseFiles(Long inviteId) {
+        deleteFolder(uploadRoot.resolve("leases").resolve(inviteId.toString()));
+    }
+
+    private void deleteFolder(Path folder) {
         if (!Files.exists(folder)) {
             return;
         }

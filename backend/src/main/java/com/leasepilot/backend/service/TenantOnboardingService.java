@@ -7,22 +7,27 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.leasepilot.backend.model.AppUser;
 import com.leasepilot.backend.model.Lease;
+import com.leasepilot.backend.model.LeaseDocumentStatus;
 import com.leasepilot.backend.model.LeaseClause;
 import com.leasepilot.backend.model.Tenancy;
 import com.leasepilot.backend.model.TenantInvite;
 import com.leasepilot.backend.repository.LeaseClauseRepository;
+import com.leasepilot.backend.repository.LeaseDocumentRepository;
 import com.leasepilot.backend.repository.LeaseRepository;
 import com.leasepilot.backend.repository.TenancyRepository;
 
+import tools.jackson.databind.json.JsonMapper;
+
 // Connects a tenant account to the unit the owner invited them to, and gives them a lease.
 // The AI agent reads the lease to decide who is responsible for a repair, so every tenant needs one.
-// Until owners can upload their own lease, everyone gets these standard repair clauses.
+// If the owner uploaded and approved the tenant's real lease (LeaseDocumentService), its clauses are used;
+// otherwise the tenant gets these standard repair clauses.
 @Service
 public class TenantOnboardingService {
 
-    private record Clause(String number, String title, String text) {}
+    public record Clause(String number, String title, String text) {}
 
-    private static final List<Clause> STANDARD_CLAUSES = List.of(
+    public static final List<Clause> STANDARD_CLAUSES = List.of(
             new Clause("7.1", "Landlord Repair Obligations",
                 "Landlord shall keep the plumbing, electrical, heating, and cooling systems and all "
                 + "landlord-supplied appliances in good working order, and shall make necessary repairs "
@@ -54,12 +59,17 @@ public class TenantOnboardingService {
     private final TenancyRepository tenancyRepository;
     private final LeaseRepository leaseRepository;
     private final LeaseClauseRepository clauseRepository;
+    private final LeaseDocumentRepository documentRepository;
+    private final JsonMapper jsonMapper;
 
     public TenantOnboardingService(TenancyRepository tenancyRepository, LeaseRepository leaseRepository,
-                                   LeaseClauseRepository clauseRepository) {
+                                   LeaseClauseRepository clauseRepository, LeaseDocumentRepository documentRepository,
+                                   JsonMapper jsonMapper) {
         this.tenancyRepository = tenancyRepository;
         this.leaseRepository = leaseRepository;
         this.clauseRepository = clauseRepository;
+        this.documentRepository = documentRepository;
+        this.jsonMapper = jsonMapper;
     }
 
     @Transactional
@@ -68,10 +78,30 @@ public class TenantOnboardingService {
         tenancy.approve();
         tenancyRepository.save(tenancy);
 
-        Lease lease = leaseRepository.save(new Lease(invite.getUnit(), tenant,
-                invite.getLeaseStart(), invite.getLeaseEnd(), invite.getMonthlyRent()));
-        STANDARD_CLAUSES.forEach(c -> clauseRepository.save(new LeaseClause(lease, c.number(), c.title(), c.text())));
-
+        List<Clause> clauses = documentRepository
+                .findFirstByInviteIdAndStatusOrderByAppliedAtDesc(invite.getId(), LeaseDocumentStatus.APPLIED)
+                .map(doc -> clausesOf(doc.getClausesJson()))
+                .orElse(STANDARD_CLAUSES);
         invite.accept(tenant);
+        createLease(invite, clauses);
+    }
+
+    // A new lease record for the invited tenant with these clauses. When the owner uploads a lease for
+    // someone who already has one, a new record is added rather than changing the old one, because
+    // past AI drafts point at the old clauses. The agent always reads the tenant's newest lease.
+    @Transactional
+    public Lease createLease(TenantInvite invite, List<Clause> clauses) {
+        Lease lease = leaseRepository.save(new Lease(invite.getUnit(), invite.getTenant(),
+                invite.getLeaseStart(), invite.getLeaseEnd(), invite.getMonthlyRent()));
+        clauses.forEach(c -> clauseRepository.save(new LeaseClause(lease, c.number(), c.title(), c.text())));
+        return lease;
+    }
+
+    public List<Clause> clausesOf(String clausesJson) {
+        return List.of(jsonMapper.readValue(clausesJson, Clause[].class));
+    }
+
+    public String toJson(List<Clause> clauses) {
+        return jsonMapper.writeValueAsString(clauses);
     }
 }

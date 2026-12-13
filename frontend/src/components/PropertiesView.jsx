@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
+import LeaseSection from './LeaseUpload'
 
 const inputClass = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200'
 const primaryButton = 'rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:bg-slate-300'
@@ -177,6 +178,7 @@ function TenantItem({ tenant: t, onChange }) {
         <p className="mt-1 text-xs text-slate-500">They can now create a tenant account on LeasePilot with {t.email}.</p>
       )}
       {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
+      <LeaseSection tenant={t} onChange={onChange} />
     </li>
   )
 }
@@ -215,6 +217,7 @@ function AddTenantForm({ unitId, onChange, onDone }) {
       </div>
       <p className="mt-3 text-xs text-slate-500">
         The tenant gets our standard lease repair clauses, which the AI uses to decide who pays for a repair.
+        You can upload their real lease PDF afterwards.
       </p>
       {error && <p className="mt-2 text-sm text-rose-600">{error}</p>}
       <div className="mt-3 flex items-center gap-4">

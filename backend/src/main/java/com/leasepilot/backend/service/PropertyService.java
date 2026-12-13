@@ -11,12 +11,16 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.leasepilot.backend.dto.PropertyResponse;
+import com.leasepilot.backend.dto.PropertyResponse.LeaseInfo;
 import com.leasepilot.backend.dto.PropertyResponse.TenantResponse;
 import com.leasepilot.backend.dto.PropertyResponse.UnitResponse;
+import com.leasepilot.backend.model.LeaseDocument;
+import com.leasepilot.backend.model.LeaseDocumentStatus;
 import com.leasepilot.backend.model.Property;
 import com.leasepilot.backend.model.TenantInvite;
 import com.leasepilot.backend.model.Unit;
 import com.leasepilot.backend.repository.AppUserRepository;
+import com.leasepilot.backend.repository.LeaseDocumentRepository;
 import com.leasepilot.backend.repository.PropertyRepository;
 import com.leasepilot.backend.repository.TenantInviteRepository;
 import com.leasepilot.backend.repository.UnitRepository;
@@ -31,13 +35,18 @@ public class PropertyService {
     private final UnitRepository unitRepository;
     private final TenantInviteRepository inviteRepository;
     private final AppUserRepository userRepository;
+    private final LeaseDocumentRepository documentRepository;
+    private final FileStorageService fileStorage;
 
     public PropertyService(PropertyRepository propertyRepository, UnitRepository unitRepository,
-                           TenantInviteRepository inviteRepository, AppUserRepository userRepository) {
+                           TenantInviteRepository inviteRepository, AppUserRepository userRepository,
+                           LeaseDocumentRepository documentRepository, FileStorageService fileStorage) {
         this.propertyRepository = propertyRepository;
         this.unitRepository = unitRepository;
         this.inviteRepository = inviteRepository;
         this.userRepository = userRepository;
+        this.documentRepository = documentRepository;
+        this.fileStorage = fileStorage;
     }
 
     @Transactional(readOnly = true)
@@ -95,7 +104,10 @@ public class PropertyService {
         if (invite.isAccepted()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This tenant has already signed up");
         }
+        // Lease PDFs uploaded for this tenant go too
+        documentRepository.deleteAll(documentRepository.findByInviteId(invite.getId()));
         inviteRepository.delete(invite);
+        fileStorage.deleteLeaseFiles(invite.getId());
         return list(managerId);
     }
 
@@ -105,13 +117,24 @@ public class PropertyService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unit not found"));
     }
 
+    private LeaseInfo leaseInfo(TenantInvite invite) {
+        boolean uploaded = documentRepository
+                .findFirstByInviteIdAndStatusOrderByAppliedAtDesc(invite.getId(), LeaseDocumentStatus.APPLIED).isPresent();
+        LeaseDocument latest = documentRepository.findFirstByInviteIdOrderByCreatedAtDescIdDesc(invite.getId()).orElse(null);
+        return new LeaseInfo(uploaded,
+                latest != null ? latest.getId() : null,
+                latest != null ? latest.getFileName() : null,
+                latest != null ? latest.getStatus() : null);
+    }
+
     private PropertyResponse toResponse(Property property) {
         List<UnitResponse> units = unitRepository.findByPropertyId(property.getId()).stream()
                 .sorted(Comparator.comparing(Unit::getUnitNumber, String.CASE_INSENSITIVE_ORDER))
                 .map(unit -> new UnitResponse(unit.getId(), unit.getUnitNumber(),
                         inviteRepository.findByUnitIdOrderByCreatedAt(unit.getId()).stream()
                                 .map(i -> new TenantResponse(i.getId(), i.getFullName(), i.getEmail(), i.getPhone(),
-                                        i.getLeaseStart(), i.getLeaseEnd(), i.getMonthlyRent(), i.isAccepted()))
+                                        i.getLeaseStart(), i.getLeaseEnd(), i.getMonthlyRent(), i.isAccepted(),
+                                        leaseInfo(i)))
                                 .toList()))
                 .toList();
         return new PropertyResponse(property.getId(), property.getName(), property.getAddress(), units);

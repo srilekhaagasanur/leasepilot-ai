@@ -111,7 +111,10 @@ public class MaintenanceAgent {
     }
 
     public AgentDraft run(MaintenanceRequest request) {
-        List<LeaseClause> clauses = leaseRepository.findFirstByUnitIdOrderByStartDateDesc(request.getUnit().getId())
+        // The tenant's newest lease (their uploaded lease if the owner applied one), else the unit's
+        List<LeaseClause> clauses = leaseRepository
+                .findFirstByUnitIdAndTenantIdOrderByIdDesc(request.getUnit().getId(), request.getTenant().getId())
+                .or(() -> leaseRepository.findFirstByUnitIdOrderByStartDateDesc(request.getUnit().getId()))
                 .map(Lease::getId)
                 .map(clauseRepository::findByLeaseIdOrderByClauseNumber)
                 .orElse(List.of());
