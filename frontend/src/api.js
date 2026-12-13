@@ -76,6 +76,14 @@ export const api = {
   properties: () => request('/api/manager/properties'),
   addProperty: (name, address) => postJson('/api/manager/properties', { name, address }),
   addUnit: (propertyId, unitNumber) => postJson(`/api/manager/properties/${propertyId}/units`, { unitNumber }),
+  // A tenant's lease PDF: upload it, see what the AI found, then apply the (edited) clauses
+  uploadLease: (inviteId, file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request(`/api/manager/invites/${inviteId}/lease`, { method: 'POST', body: form })
+  },
+  leaseDocument: (inviteId) => request(`/api/manager/invites/${inviteId}/lease`),
+  applyLease: (documentId, clauses) => postJson(`/api/manager/lease-documents/${documentId}/apply`, { clauses }),
   addTenant: (unitId, tenant) => postJson(`/api/manager/units/${unitId}/tenants`, tenant),
   cancelInvite: (inviteId) => request(`/api/manager/invites/${inviteId}`, { method: 'DELETE' }),
 

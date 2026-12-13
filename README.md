@@ -25,7 +25,7 @@ Started at the Meta Global AI Developer Hackathon (Oct 27 – Nov 4, 2026). All 
 
 | Model | API | What it does here |
 |---|---|---|
-| `muse-spark-1.3` | `POST /v1/chat/completions` | Vision, structured JSON output (strict schema), and tool calling for the agent |
+| `muse-spark-1.3` | `POST /v1/chat/completions` | Vision, structured JSON output (strict schema), and tool calling for the agent; also reads uploaded lease PDFs |
 | `muse-voice-transcribe-1.0` | `POST /v1/asr/transcribe` | Voice notes to text (the browser converts recordings to 16 kHz mono WAV) |
 | `sam-3.1` | `POST /v1/responses` | Segments the damage in the tenant's photo; masks are decoded in the browser with [`@meta-sam/parser`](https://www.npmjs.com/package/@meta-sam/parser) |
 
@@ -92,7 +92,7 @@ Open http://localhost:5173.
 
 ## Running the tests
 
-The backend has automated tests for the AI flow (with a fake Meta API: the scope guardrails, the agent's rules, approve and reject), the work order flow, the security rules, sign-up and login, and password reset. They run against a separate `leasepilot_test` database, and every test's changes are rolled back, so your real data is never touched. No Meta API key is needed and no emails are sent.
+The backend has automated tests for lease PDF upload, the AI flow (with a fake Meta API: the scope guardrails, the agent's rules, approve and reject), the work order flow, the security rules, sign-up and login, and password reset. They run against a separate `leasepilot_test` database, and every test's changes are rolled back, so your real data is never touched. No Meta API key is needed and no emails are sent.
 
 Create the test database once (`mysql -u root -p`):
 
@@ -124,6 +124,8 @@ To change the schema, change the entity **and** add the next `V<n>__what_it_does
 
 New tenants get a standard set of lease repair clauses, which the AI agent uses to decide who pays for a repair.
 
+**Upload the real lease.** In the Properties tab, each tenant has **Upload lease (PDF)**. Muse Spark reads the PDF and pulls out the repair and maintenance clauses, copied word for word. Scanned leases work too: each page is turned into an image that Muse Spark reads with vision. The owner reviews the clauses, can edit or remove any, and nothing is used until they click **Use these clauses**. From then on, the agent cites that tenant's real lease. A PDF that isn't a lease changes nothing. To try it, upload [samples/sample-lease.pdf](samples/sample-lease.pdf): a made-up 7-page lease with typed pages and scanned pages.
+
 ## Using the demo
 
 On the start page, **Try the demo** logs you into a sample account without a password:
@@ -146,7 +148,7 @@ Next:
 - [x] Work order tracking after approval (scheduled, in progress, fixed, tenant confirms or reopens)
 - [x] Automated tests
 - [x] Guardrails: reports that aren't about maintenance are set aside instead of answered
-- [ ] Upload your own lease PDF instead of the sample clauses
+- [x] Upload your own lease PDF instead of the sample clauses
 - [ ] Send real emails: create a dedicated Gmail for the app, turn on 2-Step Verification, create an App Password, and start the backend with `MAIL_HOST=smtp.gmail.com`, `MAIL_USERNAME`, `MAIL_PASSWORD` (the App Password), and `MAIL_FROM` set. Until then, emails such as password-reset links are printed in the backend terminal.
 - [ ] Send approved replies and work orders by email
 - [ ] Before/after photo verification when a job is marked fixed

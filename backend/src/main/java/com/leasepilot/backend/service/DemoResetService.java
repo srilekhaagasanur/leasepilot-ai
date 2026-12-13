@@ -13,10 +13,12 @@ import com.leasepilot.backend.model.Lease;
 import com.leasepilot.backend.model.MaintenanceRequest;
 import com.leasepilot.backend.model.Property;
 import com.leasepilot.backend.model.Tenancy;
+import com.leasepilot.backend.model.TenantInvite;
 import com.leasepilot.backend.model.Unit;
 import com.leasepilot.backend.repository.AgentDraftRepository;
 import com.leasepilot.backend.repository.AppUserRepository;
 import com.leasepilot.backend.repository.LeaseClauseRepository;
+import com.leasepilot.backend.repository.LeaseDocumentRepository;
 import com.leasepilot.backend.repository.LeaseRepository;
 import com.leasepilot.backend.repository.MaintenanceRequestRepository;
 import com.leasepilot.backend.repository.PasswordResetTokenRepository;
@@ -43,6 +45,7 @@ public class DemoResetService {
     private final TenantInviteRepository inviteRepository;
     private final LeaseRepository leaseRepository;
     private final LeaseClauseRepository clauseRepository;
+    private final LeaseDocumentRepository documentRepository;
     private final MaintenanceRequestRepository requestRepository;
     private final AgentDraftRepository draftRepository;
     private final PasswordResetTokenRepository resetTokenRepository;
@@ -53,7 +56,8 @@ public class DemoResetService {
     public DemoResetService(AppUserRepository userRepository, PropertyRepository propertyRepository,
                             UnitRepository unitRepository, TenancyRepository tenancyRepository,
                             TenantInviteRepository inviteRepository, LeaseRepository leaseRepository,
-                            LeaseClauseRepository clauseRepository, MaintenanceRequestRepository requestRepository,
+                            LeaseClauseRepository clauseRepository, LeaseDocumentRepository documentRepository,
+                            MaintenanceRequestRepository requestRepository,
                             AgentDraftRepository draftRepository, PasswordResetTokenRepository resetTokenRepository,
                             WorkOrderUpdateRepository updateRepository,
                             FileStorageService fileStorage,
@@ -65,6 +69,7 @@ public class DemoResetService {
         this.inviteRepository = inviteRepository;
         this.leaseRepository = leaseRepository;
         this.clauseRepository = clauseRepository;
+        this.documentRepository = documentRepository;
         this.requestRepository = requestRepository;
         this.draftRepository = draftRepository;
         this.resetTokenRepository = resetTokenRepository;
@@ -79,8 +84,9 @@ public class DemoResetService {
                 .orElseThrow(() -> new IllegalStateException("Demo manager is missing"));
 
         List<Long> requestIds = new ArrayList<>();
+        List<Long> inviteIds = new ArrayList<>();
         for (Property property : propertyRepository.findByManagerId(manager.getId())) {
-            deleteProperty(property, requestIds);
+            deleteProperty(property, requestIds, inviteIds);
         }
         // Deletes run in a batch at the end of the transaction; send them now so the
         // rebuilt demo users don't clash with the old ones' emails
@@ -88,11 +94,12 @@ public class DemoResetService {
 
         seeder.seedDemoProperty(manager);
         requestIds.forEach(fileStorage::deleteRequestFiles);
+        inviteIds.forEach(fileStorage::deleteLeaseFiles);
         log.info("Demo reset: demo properties rebuilt");
     }
 
     // Children before parents, so no row is left pointing at something deleted
-    private void deleteProperty(Property property, List<Long> requestIds) {
+    private void deleteProperty(Property property, List<Long> requestIds, List<Long> inviteIds) {
         List<AppUser> tenants = new ArrayList<>();
         for (Unit unit : unitRepository.findByPropertyId(property.getId())) {
             for (MaintenanceRequest request : requestRepository.findByUnitIdOrderByCreatedAtDesc(unit.getId())) {
@@ -101,7 +108,11 @@ public class DemoResetService {
                 requestIds.add(request.getId());
                 requestRepository.delete(request);
             }
-            inviteRepository.deleteAll(inviteRepository.findByUnitIdOrderByCreatedAt(unit.getId()));
+            for (TenantInvite invite : inviteRepository.findByUnitIdOrderByCreatedAt(unit.getId())) {
+                documentRepository.deleteAll(documentRepository.findByInviteId(invite.getId()));
+                inviteIds.add(invite.getId());
+                inviteRepository.delete(invite);
+            }
             for (Tenancy tenancy : tenancyRepository.findByUnitId(unit.getId())) {
                 tenants.add(tenancy.getTenant());
                 tenancyRepository.delete(tenancy);
