@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -16,6 +17,13 @@ import org.springframework.stereotype.Service;
 // so nobody can sneak in a path like "../../etc/passwd".
 @Service
 public class FileStorageService {
+
+    // Photo types Muse Spark accepts, mapped to the file extension we save them with
+    public static final Map<String, String> PHOTO_TYPES = Map.of(
+            "image/jpeg", "jpg",
+            "image/png", "png",
+            "image/webp", "webp",
+            "image/gif", "gif");
 
     private final Path uploadRoot;
 

@@ -112,6 +112,23 @@ public class MaintenanceRequest {
     // automatically because the tenant didn't reply in time (null until then)
     private Instant tenantConfirmedAt;
 
+    // --- Before/after check (when the landlord marks the job fixed with a photo) ---
+
+    private String afterPhotoPath;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = 30)
+    private FixCheck fixCheck;
+
+    // Muse Spark's one-line explanation of its verdict
+    @Column(length = 1000)
+    private String fixCheckReason;
+
+    // SAM 3.1's outline of damage still visible in the after photo (only when it's still visible)
+    @Column(columnDefinition = "MEDIUMTEXT")
+    private String afterSegmentation;
+
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -149,6 +166,10 @@ public class MaintenanceRequest {
     public Instant getResolvedAt() { return resolvedAt; }
     public LocalDate getScheduledFor() { return scheduledFor; }
     public Instant getTenantConfirmedAt() { return tenantConfirmedAt; }
+    public String getAfterPhotoPath() { return afterPhotoPath; }
+    public FixCheck getFixCheck() { return fixCheck; }
+    public String getFixCheckReason() { return fixCheckReason; }
+    public String getAfterSegmentation() { return afterSegmentation; }
 
     public void setPhotoPath(String photoPath) { this.photoPath = photoPath; }
     public void setVoiceNotePath(String voiceNotePath) { this.voiceNotePath = voiceNotePath; }
@@ -168,6 +189,17 @@ public class MaintenanceRequest {
     public void setResolvedAt(Instant resolvedAt) { this.resolvedAt = resolvedAt; }
     public void setScheduledFor(LocalDate scheduledFor) { this.scheduledFor = scheduledFor; }
     public void setTenantConfirmedAt(Instant tenantConfirmedAt) { this.tenantConfirmedAt = tenantConfirmedAt; }
+    public void setFixCheck(FixCheck fixCheck) { this.fixCheck = fixCheck; }
+    public void setFixCheckReason(String fixCheckReason) { this.fixCheckReason = fixCheckReason; }
+    public void setAfterSegmentation(String afterSegmentation) { this.afterSegmentation = afterSegmentation; }
+
+    // A new after photo starts a new check; null clears the old one (e.g. the job was marked fixed again)
+    public void startFixCheck(String afterPhotoPath) {
+        this.afterPhotoPath = afterPhotoPath;
+        this.fixCheck = afterPhotoPath != null ? FixCheck.PROCESSING : null;
+        this.fixCheckReason = null;
+        this.afterSegmentation = null;
+    }
 
     public void markResolved() {
         this.status = RequestStatus.RESOLVED;

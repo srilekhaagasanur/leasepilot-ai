@@ -25,5 +25,10 @@ public record WorkOrderResponse(
         LocalDate scheduledFor,
         Instant tenantConfirmedAt,
         Instant reportedAt,
-        List<WorkOrderUpdateResponse> updates) {
+        List<WorkOrderUpdateResponse> updates,
+        // The tenant's photo with SAM 3.1's outline of the damage, to compare with the after photo
+        String damagePhrase,
+        String damageSegmentation,
+        // The before/after check (null until the landlord adds an after photo)
+        AfterPhotoCheck afterPhoto) {
 }

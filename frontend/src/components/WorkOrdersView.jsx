@@ -3,6 +3,7 @@ import { api } from '../api'
 import { CategoryTag, StatusBadge, UrgencyBadge } from './Badges'
 import { formatDate } from '../workOrders'
 import { ProgressSteps, Timeline } from './WorkOrderParts'
+import { AfterPhotoButton, BeforeAfter } from './BeforeAfter'
 
 const ACTIVE = ['REOPENED', 'APPROVED', 'SCHEDULED', 'IN_PROGRESS']
 const URGENCY_ORDER = ['EMERGENCY', 'HIGH', 'MEDIUM', 'LOW']
@@ -100,9 +101,15 @@ function WorkOrderCard({ workOrder: w, onChanged }) {
         </details>
       )}
 
+      {w.afterPhoto && (
+        <BeforeAfter requestId={w.requestId} hasBeforePhoto={w.hasPhoto} damagePhrase={w.damagePhrase}
+          damageSegmentation={w.damageSegmentation} check={w.afterPhoto} onRefresh={onChanged} forLandlord />
+      )}
+
       <div className="mt-4"><Timeline updates={w.updates} /></div>
 
       {isActive && <ActionPanel workOrder={w} onChanged={onChanged} />}
+      {w.status === 'RESOLVED' && !w.tenantConfirmedAt && <AfterPhotoButton workOrder={w} onChanged={onChanged} />}
     </article>
   )
 }
@@ -121,6 +128,7 @@ function ActionPanel({ workOrder: w, onChanged }) {
   const [date, setDate] = useState(w.scheduledFor ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [afterPhoto, setAfterPhoto] = useState(null)
   // Earliest date the picker allows (today, in the browser's own time zone)
   const [today] = useState(() => new Date().toLocaleDateString('en-CA'))
 
@@ -142,7 +150,16 @@ function ActionPanel({ workOrder: w, onChanged }) {
         note: note.trim() || null,
         scheduledFor: action === 'SCHEDULED' ? date : null,
       })
+      if (action === 'RESOLVED' && afterPhoto) {
+        try {
+          await api.addAfterPhoto(w.requestId, afterPhoto)
+        } catch (err) {
+          // The job is already marked fixed; the card's "Add after photo" button can try again
+          window.alert(`The job is marked fixed, but the photo wasn't added: ${err.message}`)
+        }
+      }
       setAction(null)
+      setAfterPhoto(null)
       setNote('')
       onChanged()
     } catch (err) {
@@ -173,6 +190,13 @@ function ActionPanel({ workOrder: w, onChanged }) {
         <label className="block text-sm font-medium">Repair date
           <input type="date" required min={today} value={date} onChange={(e) => setDate(e.target.value)}
             className="mt-1 block rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+        </label>
+      )}
+      {action === 'RESOLVED' && (
+        <label className="block text-sm font-medium">Photo of the finished repair (optional)
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => setAfterPhoto(e.target.files[0] ?? null)}
+            className="mt-1 block text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-semibold hover:file:bg-slate-200" />
+          <span className="mt-1 block text-xs font-normal text-slate-500">Muse Spark compares it with the tenant's photo and flags damage that still shows.</span>
         </label>
       )}
       <label className="block text-sm font-medium">{ACTIONS[action].noteLabel}

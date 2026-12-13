@@ -65,6 +65,12 @@ export const api = {
   // Work orders: approved jobs. change = { status, note, scheduledFor }
   workOrders: () => request('/api/manager/work-orders'),
   updateWorkOrder: (requestId, change) => postJson(`/api/manager/work-orders/${requestId}/status`, change),
+  // Before/after check: a photo of the finished repair on a job marked fixed
+  addAfterPhoto: (requestId, photo) => {
+    const form = new FormData()
+    form.append('photo', photo)
+    return request(`/api/manager/work-orders/${requestId}/after-photo`, { method: 'POST', body: form })
+  },
   // Requests the AI is still preparing in the background, or couldn't finish
   unfinishedRequests: () => request('/api/manager/requests/unfinished'),
   retryAi: (requestId) => postJson(`/api/manager/requests/${requestId}/retry-ai`),
@@ -88,4 +94,5 @@ export const api = {
   cancelInvite: (inviteId) => request(`/api/manager/invites/${inviteId}`, { method: 'DELETE' }),
 
   photoUrl: (requestId) => `/api/requests/${requestId}/photo`,
+  afterPhotoUrl: (requestId) => `/api/requests/${requestId}/after-photo`,
 }
