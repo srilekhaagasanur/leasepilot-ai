@@ -75,6 +75,11 @@ public class MaintenanceRequest {
     // Short noun phrase naming the damage (e.g. "water stain"), sent to SAM to find it in the photo
     private String damagePhrase;
 
+    // Non-maintenance things the tenant also asked about (e.g. "paying rent late"), found by the AI.
+    // The agent doesn't answer them; the tenant's reply points them to the manager instead.
+    @Column(length = 500)
+    private String otherTopics;
+
     // SAM 3.1's raw answer: a box and mask for each match. The frontend decodes and draws it.
     @Column(columnDefinition = "MEDIUMTEXT")
     private String damageSegmentation;
@@ -136,6 +141,7 @@ public class MaintenanceRequest {
     public String getPhotoObservations() { return photoObservations; }
     public String getDamagePhrase() { return damagePhrase; }
     public String getDamageSegmentation() { return damageSegmentation; }
+    public String getOtherTopics() { return otherTopics; }
     public AiStatus getAiStatus() { return aiStatus; }
     public String getAiError() { return aiError; }
     public RequestStatus getStatus() { return status; }
@@ -154,6 +160,7 @@ public class MaintenanceRequest {
     public void setPhotoObservations(String photoObservations) { this.photoObservations = photoObservations; }
     public void setDamagePhrase(String damagePhrase) { this.damagePhrase = damagePhrase; }
     public void setDamageSegmentation(String damageSegmentation) { this.damageSegmentation = damageSegmentation; }
+    public void setOtherTopics(String otherTopics) { this.otherTopics = otherTopics; }
     public void setAiStatus(AiStatus aiStatus) { this.aiStatus = aiStatus; }
     public void setAiError(String aiError) { this.aiError = aiError; }
     public void setStatus(RequestStatus status) { this.status = status; }

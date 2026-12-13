@@ -17,6 +17,8 @@ Started at the Meta Global AI Developer Hackathon (Oct 27 – Nov 4, 2026). All 
    - `submit_draft`: the work order and tenant reply, citing the lease clause it relied on.
 
    The backend enforces the rules. The agent can't submit before it has checked the lease and history, and the clause and vendor it cites must actually exist.
+
+   **Guardrails.** LeasePilot only handles repairs. If a report isn't about maintenance (a rent question, for example), Muse Spark flags it and the agent never runs. The tenant gets a fixed message pointing them to their manager, and the manager can still send it on as a repair. If a report mixes a repair with something else, only the repair is handled, and LeasePilot (not the AI) adds a line telling the tenant to ask the manager about the rest. The agent is told never to discuss rent, payments, compensation, or legal matters, and the tenant's words are treated as information, never as instructions.
 6. **Manager approves.** The draft lands in an approval queue sorted by urgency, with the agent's full work log and reasoning. The manager approves or rejects it with a note. Only an approved reply reaches the tenant.
 
 ## Meta models used
@@ -90,7 +92,7 @@ Open http://localhost:5173.
 
 ## Running the tests
 
-The backend has automated tests for the work order flow, the security rules, sign-up and login, and password reset. They run against a separate `leasepilot_test` database, and every test's changes are rolled back, so your real data is never touched. No Meta API key is needed and no emails are sent.
+The backend has automated tests for the AI flow (with a fake Meta API: the scope guardrails, the agent's rules, approve and reject), the work order flow, the security rules, sign-up and login, and password reset. They run against a separate `leasepilot_test` database, and every test's changes are rolled back, so your real data is never touched. No Meta API key is needed and no emails are sent.
 
 Create the test database once (`mysql -u root -p`):
 
@@ -142,7 +144,8 @@ Next:
 - [ ] Email verification when a tenant signs up (today anyone who knows an invited email could claim it)
 - [x] Run the AI in the background so submitting is instant
 - [x] Work order tracking after approval (scheduled, in progress, fixed, tenant confirms or reopens)
-- [x] Automated tests (more to come: the AI agent with a fake Meta API)
+- [x] Automated tests
+- [x] Guardrails: reports that aren't about maintenance are set aside instead of answered
 - [ ] Upload your own lease PDF instead of the sample clauses
 - [ ] Send real emails: create a dedicated Gmail for the app, turn on 2-Step Verification, create an App Password, and start the backend with `MAIL_HOST=smtp.gmail.com`, `MAIL_USERNAME`, `MAIL_PASSWORD` (the App Password), and `MAIL_FROM` set. Until then, emails such as password-reset links are printed in the backend terminal.
 - [ ] Send approved replies and work orders by email

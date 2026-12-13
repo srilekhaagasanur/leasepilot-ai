@@ -16,6 +16,7 @@ export default function ManagerView() {
   const [drafts, setDrafts] = useState([])
   const [history, setHistory] = useState([])
   const [unfinished, setUnfinished] = useState([])
+  const [setAside, setSetAside] = useState([])
   const [workOrders, setWorkOrders] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -23,16 +24,18 @@ export default function ManagerView() {
   const load = useCallback(async ({ quiet = false } = {}) => {
     if (!quiet) setLoading(true)
     try {
-      const [pending, approved, rejected, notReady, jobs] = await Promise.all([
+      const [pending, approved, rejected, notReady, jobs, notMaintenance] = await Promise.all([
         api.drafts('PENDING'),
         api.drafts('APPROVED'),
         api.drafts('REJECTED'),
         api.unfinishedRequests(),
         api.workOrders(),
+        api.setAsideRequests(),
       ])
       setDrafts(pending)
       setUnfinished(notReady)
       setWorkOrders(jobs)
+      setSetAside(notMaintenance)
       setHistory([...approved, ...rejected].sort((a, b) => new Date(b.decidedAt) - new Date(a.decidedAt)))
     } finally {
       setLoading(false)
@@ -79,6 +82,20 @@ export default function ManagerView() {
         drafts.length === 0 && unfinished.length > 0 ? null : drafts.length === 0
           ? <Empty text="Nothing waiting for approval. New tenant reports will show up here once the AI has prepared them. To get started, add your building, units, and tenants under Properties." />
           : <div className="space-y-6">{drafts.map((d) => <DraftCard key={d.draftId} draft={d} onDecided={load} />)}</div>
+      )}
+
+      {!loading && tab === 'queue' && setAside.length > 0 && (
+        <details className="mt-8">
+          <summary className="cursor-pointer text-sm font-semibold uppercase tracking-wide text-slate-500">
+            Set aside by the AI: not maintenance ({setAside.length})
+          </summary>
+          <p className="mt-2 text-sm text-slate-500">
+            The AI didn't find a repair in these, so no work order was drafted. The tenant was told to contact you directly.
+          </p>
+          <ul className="mt-3 space-y-3">
+            {setAside.map((r) => <SetAsideItem key={r.requestId} request={r} onChanged={() => load({ quiet: true })} />)}
+          </ul>
+        </details>
       )}
 
       {!loading && tab === 'history' && (
@@ -139,6 +156,45 @@ function UnfinishedItem({ request: r, onRetried }) {
         )}
       </div>
       {failed && <p className="mt-2 text-sm text-rose-700">The AI couldn't finish: {r.aiError}</p>}
+      {error && <p className="mt-2 text-sm text-rose-700">{error}</p>}
+    </li>
+  )
+}
+
+// A report the AI found isn't a repair. If the AI got it wrong, the manager sends it on to the agent.
+function SetAsideItem({ request: r, onChanged }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+
+  async function treatAsMaintenance() {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.treatAsMaintenance(r.requestId)
+      onChanged()
+    } catch (e) {
+      setError(e.message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <li className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-semibold">
+            {r.aiSummary} <span className="font-normal text-slate-500">· {r.tenantName}, Unit {r.unitNumber}, {r.propertyName}</span>
+          </p>
+          {r.description && <p className="mt-1 text-sm text-slate-600">“{r.description}”</p>}
+          <p className="mt-1 text-xs text-slate-400">
+            {r.hasVoiceNote && '🎙 voice note · '}{r.hasPhoto && '📷 photo · '}{new Date(r.reportedAt).toLocaleString()}
+          </p>
+        </div>
+        <button onClick={treatAsMaintenance} disabled={busy}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+          {busy ? 'Sending…' : 'It is a repair: draft a work order'}
+        </button>
+      </div>
       {error && <p className="mt-2 text-sm text-rose-700">{error}</p>}
     </li>
   )

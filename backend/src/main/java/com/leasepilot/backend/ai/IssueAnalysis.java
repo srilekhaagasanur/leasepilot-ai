@@ -5,6 +5,10 @@ import com.leasepilot.backend.model.Urgency;
 
 // What Muse Spark works out from a tenant's report (text, transcript, and photo)
 public record IssueAnalysis(
+        // false when the report isn't about a repair at all (rent, noise complaints, general questions...)
+        boolean maintenanceIssue,
+        // Anything in the report that isn't about a repair, in a few words ("" if none)
+        String otherTopics,
         String summary,
         ServiceCategory category,
         Urgency urgency,

@@ -68,6 +68,9 @@ export const api = {
   // Requests the AI is still preparing in the background, or couldn't finish
   unfinishedRequests: () => request('/api/manager/requests/unfinished'),
   retryAi: (requestId) => postJson(`/api/manager/requests/${requestId}/retry-ai`),
+  // Reports the AI found aren't about maintenance; the manager can still send one on to the agent
+  setAsideRequests: () => request('/api/manager/requests/set-aside'),
+  treatAsMaintenance: (requestId) => postJson(`/api/manager/requests/${requestId}/treat-as-maintenance`),
 
   // The owner's properties, units, and tenants. Each change returns the full updated list.
   properties: () => request('/api/manager/properties'),

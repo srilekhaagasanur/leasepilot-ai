@@ -102,6 +102,31 @@ public class ApprovalService {
         return ProcessingRequestResponse.from(request);
     }
 
+    // --- Requests the AI set aside as "not maintenance" ---
+
+    @Transactional(readOnly = true)
+    public List<ProcessingRequestResponse> setAsideRequests(Long managerId) {
+        return requestRepository.findByUnitPropertyManagerIdAndStatusInOrderByCreatedAtDesc(managerId,
+                        List.of(RequestStatus.NOT_MAINTENANCE)).stream()
+                .map(ProcessingRequestResponse::from)
+                .toList();
+    }
+
+    // The manager disagrees with the AI: it IS a repair. Send it on to SAM and the agent like any other.
+    public ProcessingRequestResponse treatAsMaintenance(Long requestId, Long managerId) {
+        MaintenanceRequest request = requestRepository.findWithDetailsById(requestId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Request not found"));
+        checkManages(request.getUnit(), managerId);
+        if (request.getStatus() != RequestStatus.NOT_MAINTENANCE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This request is already being handled as maintenance");
+        }
+        request.setStatus(RequestStatus.SUBMITTED);
+        request.setAiStatus(AiStatus.PROCESSING);
+        request.setAiError(null);
+        requestRepository.save(request);
+        requestProcessor.processInBackground(requestId);
+        return ProcessingRequestResponse.from(request);
+    }
 
     // --- Helpers ---
 
