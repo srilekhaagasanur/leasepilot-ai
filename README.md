@@ -88,6 +88,25 @@ npm run dev
 
 Open http://localhost:5173.
 
+## Running the tests
+
+The backend has automated tests for the work order flow, the security rules, sign-up and login, and password reset. They run against a separate `leasepilot_test` database, and every test's changes are rolled back, so your real data is never touched. No Meta API key is needed and no emails are sent.
+
+Create the test database once (`mysql -u root -p`):
+
+```sql
+CREATE DATABASE leasepilot_test;
+GRANT ALL PRIVILEGES ON leasepilot_test.* TO 'leasepilot'@'localhost';
+```
+
+Then run:
+
+```sh
+cd backend
+export DB_PASSWORD='choose-a-password'
+./mvnw test
+```
+
 ## Changing the database
 
 Tables are created and changed only by the numbered SQL files in `backend/src/main/resources/db/migration` (`V1__…`, `V2__…`). On startup, Flyway runs any file the database hasn't seen yet. Hibernate just checks that the Java entities match the tables (`ddl-auto=validate`), and refuses to start if they don't.
@@ -121,8 +140,9 @@ Working today: accounts for owners and tenants, property and tenant setup, and t
 Next:
 
 - [ ] Email verification when a tenant signs up (today anyone who knows an invited email could claim it)
-- [ ] Run the AI in the background so submitting is instant
-- [ ] Automated tests
+- [x] Run the AI in the background so submitting is instant
+- [x] Work order tracking after approval (scheduled, in progress, fixed, tenant confirms or reopens)
+- [x] Automated tests (more to come: the AI agent with a fake Meta API)
 - [ ] Upload your own lease PDF instead of the sample clauses
 - [ ] Send real emails: create a dedicated Gmail for the app, turn on 2-Step Verification, create an App Password, and start the backend with `MAIL_HOST=smtp.gmail.com`, `MAIL_USERNAME`, `MAIL_PASSWORD` (the App Password), and `MAIL_FROM` set. Until then, emails such as password-reset links are printed in the backend terminal.
 - [ ] Send approved replies and work orders by email
