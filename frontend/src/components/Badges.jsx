@@ -8,6 +8,7 @@ const URGENCY_STYLES = {
 const STATUS_LABELS = {
   SUBMITTED: { text: 'Received', style: 'bg-slate-100 text-slate-700' },
   AWAITING_APPROVAL: { text: 'Under review', style: 'bg-indigo-50 text-indigo-700' },
+  NOT_MAINTENANCE: { text: 'Not a repair', style: 'bg-slate-100 text-slate-600' },
   REJECTED: { text: 'Needs follow-up', style: 'bg-rose-50 text-rose-700' },
   APPROVED: { text: 'Approved', style: 'bg-sky-50 text-sky-700' },
   SCHEDULED: { text: 'Scheduled', style: 'bg-violet-50 text-violet-700' },

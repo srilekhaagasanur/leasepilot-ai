@@ -14,11 +14,15 @@ import com.leasepilot.backend.ai.SamClient;
 import com.leasepilot.backend.ai.VoiceTranscribeClient;
 import com.leasepilot.backend.model.AiStatus;
 import com.leasepilot.backend.model.MaintenanceRequest;
+import com.leasepilot.backend.model.RequestStatus;
 import com.leasepilot.backend.repository.MaintenanceRequestRepository;
 
 // Runs the AI steps for a request in the background, so the tenant doesn't wait 30+ seconds:
 // transcribe the voice note -> Muse Spark analyzes the report -> SAM 3.1 finds the damage in the photo
 // -> the agent drafts a work order and reply for the manager's approval queue.
+// If Muse Spark finds the report isn't about maintenance at all (e.g. a rent question), it stops after
+// step 2: no SAM, no agent, no draft. The tenant is pointed to their manager, and the manager can still
+// send it on to the agent (ApprovalService.treatAsMaintenance).
 //
 // Each step is skipped if it already succeeded, so a retry after a failure only redoes (and only
 // pays for) what's missing.
@@ -57,7 +61,9 @@ public class RequestProcessor {
             runMissingSteps(request);
             request.setAiStatus(AiStatus.READY);
             request.setAiError(null);
-            log.info("Request {}: draft ready for manager approval", requestId);
+            if (request.getStatus() != RequestStatus.NOT_MAINTENANCE) {
+                log.info("Request {}: draft ready for manager approval", requestId);
+            }
         } catch (RuntimeException e) {
             log.error("Request {}: AI processing failed", requestId, e);
             request.setAiStatus(AiStatus.FAILED);
@@ -91,12 +97,22 @@ public class RequestProcessor {
                     photoBytes, photoType);
             log.info("Request {}: analysis = {}", id, analysis);
             request.setAiSummary(analysis.summary());
+            request.setOtherTopics(limit(blankToNull(analysis.otherTopics()), 500));
+            if (!analysis.maintenanceIssue()) {
+                request.setStatus(RequestStatus.NOT_MAINTENANCE);
+            }
             request.setCategory(analysis.category());
             request.setUrgency(analysis.urgency());
             request.setUrgencyReason(analysis.urgencyReason());
             request.setPhotoObservations(blankToNull(analysis.photoObservations()));
             request.setDamagePhrase(blankToNull(analysis.damagePhrase()));
             requestRepository.save(request);
+        }
+
+        // Not a repair: stop here (the manager can still send it on to the agent)
+        if (request.getStatus() == RequestStatus.NOT_MAINTENANCE) {
+            log.info("Request {}: not a maintenance issue, no draft made", id);
+            return;
         }
 
         // 3. SAM 3.1 outlines the damage. Nice to have: if it fails, carry on without it.
@@ -127,6 +143,10 @@ public class RequestProcessor {
             requestRepository.save(request);
             log.warn("Request {}: marked as failed (interrupted by a restart)", request.getId());
         }
+    }
+
+    private static String limit(String text, int maxLength) {
+        return text == null || text.length() <= maxLength ? text : text.substring(0, maxLength);
     }
 
     private static String blankToNull(String text) {

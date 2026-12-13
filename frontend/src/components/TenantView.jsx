@@ -152,9 +152,17 @@ function RequestItem({ request: r, onChanged }) {
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
         <span>{new Date(r.createdAt).toLocaleDateString()}</span>
-        <CategoryTag category={r.category} />
-        <UrgencyBadge urgency={r.urgency} />
+        {r.status !== 'NOT_MAINTENANCE' && <CategoryTag category={r.category} />}
+        {r.status !== 'NOT_MAINTENANCE' && <UrgencyBadge urgency={r.urgency} />}
       </div>
+      {/* Fixed text, not written by the AI: LeasePilot only handles repairs */}
+      {r.status === 'NOT_MAINTENANCE' && (
+        <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+          This doesn't look like a maintenance problem, so it wasn't sent on as a repair request. For rent, payments,
+          your lease, or other questions, please contact your property manager directly. If something in your home is
+          broken or unsafe, send a new request describing it.
+        </p>
+      )}
       {isWorkOrder && (
         <div className="mt-3 space-y-3">
           <ProgressSteps status={r.status} />

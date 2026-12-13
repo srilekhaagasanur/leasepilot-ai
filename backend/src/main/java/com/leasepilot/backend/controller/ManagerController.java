@@ -63,6 +63,19 @@ public class ManagerController {
         return approvalService.retryAi(requestId, me.id());
     }
 
+    // GET /api/manager/requests/set-aside  -> reports the AI found aren't about maintenance (no draft made)
+    @GetMapping("/requests/set-aside")
+    public List<ProcessingRequestResponse> setAsideRequests(@AuthenticationPrincipal AppUserPrincipal me) {
+        return approvalService.setAsideRequests(me.id());
+    }
+
+    // POST /api/manager/requests/{id}/treat-as-maintenance  -> "it is a repair": let the agent draft a work order
+    @PostMapping("/requests/{requestId}/treat-as-maintenance")
+    public ProcessingRequestResponse treatAsMaintenance(@AuthenticationPrincipal AppUserPrincipal me,
+                                                        @PathVariable Long requestId) {
+        return approvalService.treatAsMaintenance(requestId, me.id());
+    }
+
     private static String noteOf(DecisionRequest body) {
         return body != null ? body.note() : null;
     }
