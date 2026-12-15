@@ -140,17 +140,21 @@ On the start page, **Try the demo** logs you into a sample account without a pas
 
 ## Status and roadmap
 
-Working today: accounts for owners and tenants, property and tenant setup, and the full report → AI analysis → SAM highlight → agent draft → manager approval flow.
+Working today: accounts for owners and tenants, property and tenant setup with lease PDF upload, the full report → AI analysis → SAM highlight → agent draft → manager approval flow, work order tracking, and the before/after repair check.
+
+Done:
+
+- [x] Run the AI in the background so submitting is instant
+- [x] Work order tracking after approval (scheduled, in progress, fixed, tenant confirms or reopens, auto-close)
+- [x] Automated tests
+- [x] Guardrails: reports that aren't about maintenance are set aside instead of answered
+- [x] Upload your own lease PDF instead of the sample clauses
+- [x] Before/after photo check when a job is marked fixed
 
 Next:
 
 - [ ] Email verification when a tenant signs up (today anyone who knows an invited email could claim it)
-- [x] Run the AI in the background so submitting is instant
-- [x] Work order tracking after approval (scheduled, in progress, fixed, tenant confirms or reopens)
-- [x] Automated tests
-- [x] Guardrails: reports that aren't about maintenance are set aside instead of answered
-- [x] Upload your own lease PDF instead of the sample clauses
 - [ ] Send real emails: create a dedicated Gmail for the app, turn on 2-Step Verification, create an App Password, and start the backend with `MAIL_HOST=smtp.gmail.com`, `MAIL_USERNAME`, `MAIL_PASSWORD` (the App Password), and `MAIL_FROM` set. Until then, emails such as password-reset links are printed in the backend terminal.
-- [ ] Send approved replies and work orders by email
-- [x] Before/after photo verification when a job is marked fixed
-- [ ] Deployment
+- [ ] Send approved replies and work orders by email (including to the vendor)
+- [ ] Deployment (backend and frontend hosting, photos and leases in cloud storage, rate limiting on the AI endpoints)
+- [ ] Work order gaps: a next step for rejected drafts, undoing "Fixed", and a repair time window
